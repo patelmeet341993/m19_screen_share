@@ -156,23 +156,40 @@ void main() {
         await tester.pump(const Duration(seconds: 2));
         await Future<void>.delayed(const Duration(seconds: 2));
       }
-      final folder = Platform.environment['PICTURES'];
-      if (folder != null) {
-        // Windows sends a new picture only when something changes.
-        var moved = 0.0;
-        final mover = Stream<void>.periodic(const Duration(milliseconds: 100)).listen((_) {
-          scroll.jumpTo(moved += 5);
-        });
-        final waiting = video.srcObject!.getVideoTracks().first.captureFrame();
-        var done = false;
-        waiting.whenComplete(() => done = true).ignore();
-        while (!done) {
-          await tester.pump(const Duration(milliseconds: 50));
-          await Future<void>.delayed(const Duration(milliseconds: 50));
+      // The office must see what happens, not only the first picture.
+      Future<int> decoded() async {
+        for (final r in await office.getStats()) {
+          if (r.type == 'inbound-rtp' && r.values['framesDecoded'] != null) {
+            debugPrint('${mode.name}: ${r.values['framesDecoded']} pictures, ${r.values['decoderImplementation']}, '
+                '${r.values['frameWidth']}x${r.values['frameHeight']}');
+            return (r.values['framesDecoded'] as num).toInt();
+          }
         }
-        await mover.cancel();
+        return 0;
+      }
+
+      var moved = 0.0;
+      Future<void> scrollFor(Duration time) async {
+        final clock = Stopwatch()..start();
+        while (clock.elapsed < time) {
+          scroll.jumpTo(moved += 7);
+          await tester.pump(const Duration(milliseconds: 40));
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+        }
+      }
+
+      final first = await decoded();
+      await scrollFor(const Duration(seconds: 4));
+      final pictures = await decoded() - first;
+      debugPrint('${mode.name}: $pictures new pictures in 4 seconds');
+
+      final folder = Platform.environment['PICTURES'];
+      if (folder != null && pictures > 5) {
+        final waiting = video.srcObject!.getVideoTracks().first.captureFrame();
+        await scrollFor(const Duration(seconds: 2));
         File('$folder/${mode.name}.png').writeAsBytesSync((await waiting).asUint8List());
       }
+      expect(pictures, greaterThan(20), reason: 'a live picture');
       windows.label(null);
       expect(video.videoWidth, greaterThan(full * 0.95), reason: 'full size');
       expect(seconds, lessThan(6), reason: 'sharp soon');
