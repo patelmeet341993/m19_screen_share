@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -26,6 +28,15 @@ abstract class Win32 {
 
   /// The window at this point belongs to this software.
   bool ownAt(int x, int y);
+
+  /// This point is on the title bar of a window of this software, where
+  /// Windows stops the software until the mouse button comes up: the buttons
+  /// minimize, maximize and close, and with [anywhere] the whole title bar.
+  bool ownTitleAt(int x, int y, {required bool anywhere});
+
+  /// The mouse buttons that are down now, as the flags that bring them up.
+  /// If this software stops answering meanwhile, they come up by themselves.
+  void holding(List<int> up);
 
   /// The index of the main screen.
   int primaryScreen();
@@ -106,6 +117,9 @@ class _RealWin32 implements Win32 {
   final _show = _user.lookupFunction<Int32 Function(IntPtr, Int32), int Function(int, int)>('ShowWindow');
   final _fromPoint = _user.lookupFunction<IntPtr Function(_Point), int Function(_Point)>('WindowFromPoint');
   final _mapKey = _user.lookupFunction<Uint32 Function(Uint32, Uint32), int Function(int, int)>('MapVirtualKeyW');
+  final _ancestor = _user.lookupFunction<IntPtr Function(IntPtr, Uint32), int Function(int, int)>('GetAncestor');
+  final _ask = _user.lookupFunction<IntPtr Function(IntPtr, Uint32, IntPtr, IntPtr, Uint32, Uint32, Pointer<IntPtr>),
+      int Function(int, int, int, int, int, int, Pointer<IntPtr>)>('SendMessageTimeoutW');
   final _metrics = _user.lookupFunction<Int32 Function(Int32), int Function(int)>('GetSystemMetrics');
   final _sendInput =
       _user.lookupFunction<Uint32 Function(Uint32, Pointer<Uint8>, Int32), int Function(int, Pointer<Uint8>, int)>(
@@ -189,6 +203,27 @@ class _RealWin32 implements Win32 {
       });
 
   @override
+  bool ownTitleAt(int x, int y, {required bool anywhere}) => using((a) {
+        final p = a<_Point>();
+        p.ref
+          ..x = x
+          ..y = y;
+        final window = _ancestor(_fromPoint(p.ref), 2);
+        if (!_own(window)) return false;
+        // WM_NCHITTEST: which part of the window is here?
+        final part = a<IntPtr>();
+        final at = (y & 0xFFFF) << 16 | (x & 0xFFFF);
+        if (_ask(window, 0x84, 0, at, 2, 200, part) == 0) return false;
+        const buttons = {3, 8, 9, 20, 21}; // menu, minimize, maximize, close, help
+        return buttons.contains(part.value) || anywhere && part.value == 2;
+      });
+
+  final ReleaseGuard _guard = ReleaseGuard();
+
+  @override
+  void holding(List<int> up) => _guard.holding(up);
+
+  @override
   int primaryScreen() => using((a) {
         // DISPLAY_DEVICEW: the flags are at byte 324.
         const size = 840;
@@ -254,5 +289,49 @@ class _RealWin32 implements Win32 {
           0,
           nullptr);
     });
+  }
+}
+
+/// Brings the mouse buttons up when this software stops answering while one is
+/// down.
+///
+/// Windows stops a program in some places until the mouse button comes up, for
+/// example on a title bar. The release comes from the office through this same
+/// program, so it would never arrive, and the machine software would stay
+/// frozen. The guard runs in its own thread, which is not stopped.
+class ReleaseGuard {
+  static const Duration _patience = Duration(seconds: 1);
+
+  Future<SendPort>? _port;
+  Timer? _alive;
+
+  void holding(List<int> up) {
+    _alive?.cancel();
+    _alive = null;
+    if (up.isEmpty && _port == null) return;
+    final port = _port ??= _start();
+    _tell(port, up);
+    if (up.isNotEmpty) _alive = Timer.periodic(const Duration(milliseconds: 200), (_) => _tell(port, up));
+  }
+
+  static void _tell(Future<SendPort> port, List<int> up) => unawaited(port.then((p) => p.send(up), onError: (_) {}));
+
+  static Future<SendPort> _start() async {
+    final first = ReceivePort();
+    await Isolate.spawn(_watch, first.sendPort, debugName: 'M19ScreenShare guard');
+    return await first.first as SendPort;
+  }
+
+  static void _watch(SendPort back) {
+    final windows = _RealWin32();
+    final messages = ReceivePort();
+    Timer? timer;
+    messages.listen((up) {
+      timer?.cancel();
+      timer = (up as List<int>).isEmpty
+          ? null
+          : Timer(_patience, () => windows.send([for (final flag in up) mouseInput(flag)]));
+    });
+    back.send(messages.sendPort);
   }
 }
