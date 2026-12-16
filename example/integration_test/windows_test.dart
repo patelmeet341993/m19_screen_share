@@ -4,6 +4,7 @@
 //   flutter test integration_test -d windows
 //
 // It moves the real mouse and types on the real keyboard.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
@@ -107,6 +108,109 @@ void main() {
     say({'t': 'wheel', 'dy': 300, ...at(tester, list)});
     await wait(tester, () => scroll.offset > 0, 'wheel');
     expect(say({'t': 'key', 'key': 'f4', 'alt': true}), InputProblem.key);
+  });
+
+  // ---------- The title bar ----------
+
+  /// The point on minimize, in pixels of the screen.
+  ({int x, int y}) minimize() {
+    final frame = windows.ownFrame()!;
+    for (var x = frame.right - 1; x > frame.left; x -= 4) {
+      // The three buttons are side by side: the last one from the right.
+      final at = windows.ownTitleAt(x, frame.top + 12, anywhere: false);
+      if (at && !windows.ownTitleAt(x - 40, frame.top + 12, anywhere: false)) return (x: x - 12, y: frame.top + 12);
+    }
+    fail('No title bar buttons found');
+  }
+
+  Map<String, Object?> part(M19RemoteMode mode, ({int x, int y}) p) {
+    if (mode == M19RemoteMode.full) {
+      final s = windows.primarySize();
+      return {'x': p.x / (s.width - 1), 'y': p.y / (s.height - 1)};
+    }
+    final f = windows.ownFrame()!;
+    return {'x': (p.x - f.left) / (f.right - f.left - 1), 'y': (p.y - f.top) / (f.bottom - f.top - 1)};
+  }
+
+  /// The longest time in which this software did nothing.
+  Future<Duration> longestStop(WidgetTester tester, Future<void> Function() run) async {
+    var longest = Duration.zero;
+    final clock = Stopwatch()..start();
+    final timer = Timer.periodic(const Duration(milliseconds: 20), (_) {
+      if (clock.elapsed > longest) longest = clock.elapsed;
+      clock.reset();
+    });
+    await run();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    timer.cancel();
+    return longest;
+  }
+
+  Future<void> back(WidgetTester tester) async {
+    windows.showOwnWindow();
+    await wait(tester, () => windows.ownFrame() != null, 'window is back');
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+
+  testWidgets('a press on minimize without the fix stops the software, and the guard ends that', (tester) async {
+    await software(tester);
+    await back(tester);
+    final p = minimize();
+    final d = windows.desktop();
+    final stop = await longestStop(tester, () async {
+      windows
+        ..holding([0x0004])
+        ..send([
+          mouseInput(0x0001 | 0x8000 | 0x4000,
+              dx: ((p.x - d.left) * 65535 / (d.right - d.left - 1)).round(),
+              dy: ((p.y - d.top) * 65535 / (d.bottom - d.top - 1)).round()),
+          mouseInput(0x0002),
+        ]);
+      // The "up" of the office comes after 100 ms. It is never sent here: what
+      // counts is that this line is reached only after the guard.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    windows
+      ..send([mouseInput(0x0004)])
+      ..holding(const []);
+    debugPrint('stopped for ${stop.inMilliseconds} ms');
+    expect(stop.inMilliseconds, inInclusiveRange(700, 4000));
+  });
+
+  for (final mode in M19RemoteMode.values) {
+    testWidgets('minimize works and nothing stops: ${mode.name}', (tester) async {
+      await software(tester);
+      await back(tester);
+      final input = RemoteInput(windows)..mode = mode;
+      final at = part(mode, minimize());
+      final stop = await longestStop(tester, () async {
+        input.handle(jsonEncode({'t': 'button', 'b': 0, 'down': true, ...at}));
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        input.handle(jsonEncode({'t': 'button', 'b': 0, 'down': false, ...at}));
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+      });
+      debugPrint('${mode.name}: stopped for ${stop.inMilliseconds} ms, minimized ${windows.ownFrame() == null}');
+      expect(windows.ownFrame(), isNull, reason: 'minimized');
+      expect(stop.inMilliseconds, lessThan(600));
+      await back(tester);
+    });
+  }
+
+  testWidgets('the window can be moved by its title', (tester) async {
+    await software(tester);
+    await back(tester);
+    final input = RemoteInput(windows)..mode = M19RemoteMode.full;
+    final before = windows.ownFrame()!;
+    final from = (x: before.left + 300, y: before.top + 12);
+    input.handle(jsonEncode({'t': 'button', 'b': 0, 'down': true, ...part(M19RemoteMode.full, from)}));
+    for (var i = 1; i <= 10; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      input.handle(jsonEncode({'t': 'move', ...part(M19RemoteMode.full, (x: from.x - i, y: from.y + 4 * i))}));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    input.handle(jsonEncode(
+        {'t': 'button', 'b': 0, 'down': false, ...part(M19RemoteMode.full, (x: from.x - 10, y: from.y + 40))}));
+    await wait(tester, () => windows.ownFrame()!.top > before.top + 20, 'moved');
   });
 
   for (final mode in M19RemoteMode.values) {

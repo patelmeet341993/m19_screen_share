@@ -18,6 +18,11 @@ class FakeWindows implements Win32 {
   /// Windows refuses to bring the software to the front.
   bool stuck = false;
 
+  /// The mouse is over minimize, maximize or close.
+  bool onTitleButton = false;
+  bool onTitle = false;
+  List<int> held = [];
+
   int shown = 0;
   String? labelText;
   final List<Uint8List> sent = [];
@@ -39,6 +44,10 @@ class FakeWindows implements Win32 {
   bool ownInFront() => inFront;
   @override
   bool ownAt(int x, int y) => !covered && frame != null;
+  @override
+  bool ownTitleAt(int x, int y, {required bool anywhere}) => onTitleButton || anywhere && onTitle;
+  @override
+  void holding(List<int> up) => held = up;
   @override
   int primaryScreen() => 0;
   @override

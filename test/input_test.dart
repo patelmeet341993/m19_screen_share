@@ -113,6 +113,60 @@ void main() {
     });
   });
 
+  group('title bar of this software', () {
+    for (final mode in M19RemoteMode.values) {
+      test('minimize is sent as one whole click, so nothing can freeze: ${mode.name}', () {
+        input.mode = mode;
+        windows.onTitleButton = true;
+        say({'t': 'button', 'b': 0, 'down': true, 'x': 0, 'y': 0});
+        expect(windows.take(), isEmpty, reason: 'a "down" alone would freeze the software');
+        say({'t': 'button', 'b': 0, 'down': false, 'x': 0, 'y': 0});
+        expect(windows.take().skip(1), ['down', 'up']);
+        expect(windows.held, isEmpty);
+      });
+    }
+
+    test('released somewhere else: no click', () {
+      windows.onTitleButton = true;
+      say({'t': 'button', 'b': 0, 'down': true, 'x': 0, 'y': 0});
+      windows.onTitleButton = false;
+      say({'t': 'button', 'b': 0, 'down': false, 'x': 0.5, 'y': 0.5});
+      expect(windows.take(), isEmpty);
+    });
+
+    test('the office leaves in between: no click later', () {
+      windows.onTitleButton = true;
+      say({'t': 'button', 'b': 0, 'down': true, 'x': 0, 'y': 0});
+      input.release();
+      say({'t': 'button', 'b': 0, 'down': false, 'x': 0, 'y': 0});
+      expect(windows.take(), isEmpty);
+    });
+
+    test('the window can still be moved by its title', () {
+      windows.onTitle = true;
+      say({'t': 'button', 'b': 0, 'down': true, 'x': 0, 'y': 0});
+      expect(windows.take(), ['move 100,50', 'down']);
+      expect(windows.held, isNotEmpty);
+    });
+
+    test('right click on the title comes as one click', () {
+      windows.onTitle = true;
+      say({'t': 'button', 'b': 1, 'down': true, 'x': 0, 'y': 0});
+      say({'t': 'button', 'b': 1, 'down': false, 'x': 0, 'y': 0});
+      expect(windows.take(), ['move 100,50', 'right down', 'right up']);
+    });
+  });
+
+  test('the guard knows which buttons are down', () {
+    say({'t': 'button', 'b': 0, 'down': true, 'x': 0, 'y': 0});
+    expect(windows.held, [0x0004]);
+    say({'t': 'button', 'b': 0, 'down': false, 'x': 0, 'y': 0});
+    expect(windows.held, isEmpty);
+    say({'t': 'button', 'b': 1, 'down': true, 'x': 0, 'y': 0});
+    input.release();
+    expect(windows.held, isEmpty);
+  });
+
   test('text, with a new line and other languages', () {
     say({'t': 'text', 'text': 'a\r\nµ'});
     expect(windows.take(), ['char a', 'char a up', 'key 0xd', 'key 0xd up', 'char µ', 'char µ up']);

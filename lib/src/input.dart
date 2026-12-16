@@ -38,6 +38,9 @@ class RemoteInput {
 
   final Set<int> _held = {};
 
+  /// Pressed on a title bar button of this software, and not sent yet.
+  ({int button, int x, int y})? _onTitle;
+
   static const int _move = 0x0001, _absolute = 0x8000, _desktop = 0x4000, _wheel = 0x0800, _hWheel = 0x1000;
   static const List<int> _down = [0x0002, 0x0008, 0x0020];
   static const List<int> _up = [0x0004, 0x0010, 0x0040];
@@ -69,13 +72,34 @@ class RemoteInput {
         if (button is! int || button < 0 || button > 2) return null;
         final at = _point(m, software);
         if (m['down'] != true) {
+          final title = _onTitle;
+          if (title?.button == button) {
+            _onTitle = null;
+            // Released somewhere else: not a click, as in Windows itself.
+            if (at == null || !_windows.ownTitleAt(at.x, at.y, anywhere: button != 0)) return null;
+            final place = (x: title!.x, y: title.y);
+            _windows.send([_moveTo(place), mouseInput(_down[button]), mouseInput(_up[button])]);
+            return null;
+          }
           if (!_held.remove(button)) return null;
-          _windows.send([if (_free(at, software)) _moveTo(at!), mouseInput(_up[button])]);
+          _windows
+            ..send([if (_free(at, software)) _moveTo(at!), mouseInput(_up[button])])
+            ..holding(_flags);
           return null;
         }
         if (!_reachable(at, software)) return InputProblem.behind;
+        // Windows stops this software from here until the button comes up, so
+        // the "up" of the office could not be handled any more. Both are sent
+        // together when it comes. Moving the window by its title still works:
+        // Windows does not stop the software for that.
+        if (_windows.ownTitleAt(at!.x, at.y, anywhere: button != 0)) {
+          _onTitle = (button: button, x: at.x, y: at.y);
+          return null;
+        }
         _held.add(button);
-        _windows.send([_moveTo(at!), mouseInput(_down[button])]);
+        _windows
+          ..holding(_flags)
+          ..send([_moveTo(at), mouseInput(_down[button])]);
       case 'wheel':
         final at = _point(m, software);
         if (!_reachable(at, software)) return InputProblem.behind;
@@ -110,10 +134,14 @@ class RemoteInput {
 
   /// The office is gone, or the picture changes: no button stays down.
   void release() {
+    _onTitle = null;
     if (_held.isEmpty) return;
-    _windows.send([for (final b in _held) mouseInput(_up[b])]);
+    _windows.send([for (final flag in _flags) mouseInput(flag)]);
     _held.clear();
+    _windows.holding(const []);
   }
+
+  List<int> get _flags => [for (final b in _held) _up[b]];
 
   ({int x, int y})? _point(Map<Object?, Object?> m, bool software) {
     final x = _part(m['x']), y = _part(m['y']);
