@@ -1,0 +1,150 @@
+// Runs on a real Windows desktop:
+//
+//   cd example
+//   flutter test integration_test -d windows
+//
+// It moves the real mouse and types on the real keyboard.
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:m19_screen_share/src/input.dart';
+import 'package:m19_screen_share/src/models.dart';
+import 'package:m19_screen_share/src/sharer.dart';
+import 'package:m19_screen_share/src/win32.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final windows = Win32.create();
+
+  final name = TextEditingController();
+  final scroll = ScrollController();
+  var pressed = 0;
+  final field = GlobalKey(), button = GlobalKey(), list = GlobalKey();
+
+  Future<void> software(WidgetTester tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Column(children: [
+          TextField(key: field, controller: name),
+          FilledButton(key: button, onPressed: () => pressed++, child: const Text('Start test')),
+          Expanded(
+            child: ListView(key: list, controller: scroll, children: [
+              for (var i = 0; i < 100; i++) ListTile(title: Text('Result $i')),
+            ]),
+          ),
+        ]),
+      ),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  /// The middle of a widget as a part of the picture of the whole window,
+  /// which also has the title bar.
+  Map<String, Object?> at(WidgetTester tester, GlobalKey key) {
+    final frame = windows.ownFrame()!;
+    final view = tester.view;
+    final p = tester.getCenter(find.byKey(key)) * view.devicePixelRatio;
+    final width = frame.right - frame.left, height = frame.bottom - frame.top;
+    final side = (width - view.physicalSize.width) / 2;
+    final top = height - view.physicalSize.height - side;
+    return {'x': (side + p.dx) / width, 'y': (top + p.dy) / height};
+  }
+
+  Future<void> wait(WidgetTester tester, bool Function() ok, String what) async {
+    for (var i = 0; i < 100; i++) {
+      if (ok()) return;
+      await tester.pump(const Duration(milliseconds: 50));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    fail('Never happened: $what');
+  }
+
+  testWidgets('finds its own window and the main screen', (tester) async {
+    await software(tester);
+    final frame = windows.ownFrame()!;
+    debugPrint('window ${windows.ownWindow()} $frame, screen ${windows.primaryScreen()} '
+        '${windows.primarySize()}, desktop ${windows.desktop()}');
+    expect(windows.ownWindow(), isNot(0));
+    expect(frame.right - frame.left, greaterThan(200));
+    expect(windows.primarySize().width, greaterThan(600));
+    final windowIds = [for (final s in await desktopCapturer.getSources(types: [SourceType.Window])) s.id];
+    final screenIds = [for (final s in await desktopCapturer.getSources(types: [SourceType.Screen])) s.id];
+    debugPrint('windows $windowIds, screens $screenIds');
+    expect(windowIds, contains('${windows.ownWindow()}'));
+    expect(screenIds, contains('${windows.primaryScreen()}'));
+  });
+
+  testWidgets('mouse and keyboard work in the software', (tester) async {
+    await software(tester);
+    final input = RemoteInput(windows)..mode = M19RemoteMode.software;
+    InputProblem? say(Map<String, Object?> m) => input.handle(jsonEncode(m));
+    void click(Map<String, Object?> at) {
+      expect(say({'t': 'button', 'b': 0, 'down': true, ...at}), isNull);
+      say({'t': 'button', 'b': 0, 'down': false, ...at});
+    }
+
+    click(at(tester, button));
+    await wait(tester, () => pressed == 1, 'click');
+    click(at(tester, field));
+    await tester.pump(const Duration(milliseconds: 300));
+    say({'t': 'text', 'text': 'Filter 0,2 µm'});
+    await wait(tester, () => name.text == 'Filter 0,2 µm', 'text, got "${name.text}"');
+    say({'t': 'key', 'key': 'a', 'ctrl': true});
+    await tester.pump(const Duration(milliseconds: 300));
+    say({'t': 'key', 'key': 'backspace'});
+    await wait(tester, () => name.text.isEmpty, 'select all and delete');
+    say({'t': 'wheel', 'dy': 300, ...at(tester, list)});
+    await wait(tester, () => scroll.offset > 0, 'wheel');
+    expect(say({'t': 'key', 'key': 'f4', 'alt': true}), InputProblem.key);
+  });
+
+  for (final mode in M19RemoteMode.values) {
+    testWidgets('the picture arrives: ${mode.name}', (tester) async {
+      await software(tester);
+      final sharer = WebRtcSharer(windows);
+      final office = await createPeerConnection({'iceServers': <Object>[]});
+      final video = RTCVideoRenderer();
+      await video.initialize();
+      office.onTrack = (e) => video.srcObject = e.streams.first;
+      office.onIceCandidate = (c) => sharer.signal({'candidate': c.toMap()});
+      final messages = <String>[];
+      RTCDataChannel? channel;
+      office.onDataChannel = (c) => channel = c;
+      sharer.onInput = messages.add;
+      sharer.onSignal = (data) async {
+        if (data['description'] case final Map<Object?, Object?> d) {
+          await office.setRemoteDescription(RTCSessionDescription(d['sdp']! as String, 'offer'));
+          await office.setLocalDescription(await office.createAnswer());
+          await sharer.signal({'description': (await office.getLocalDescription())!.toMap()});
+        }
+        if (data['candidate'] case final Map<Object?, Object?> c) {
+          await office.addCandidate(
+              RTCIceCandidate(c['candidate'] as String?, c['sdpMid'] as String?, c['sdpMLineIndex'] as int?));
+        }
+      };
+      await sharer.open(const [], mode);
+      await wait(tester, () => video.videoWidth > 0, 'picture');
+      debugPrint('${mode.name}: picture ${video.videoWidth}x${video.videoHeight}');
+      final box = mode == M19RemoteMode.full ? null : windows.ownFrame()!;
+      final wanted = box == null
+          ? windows.primarySize().width / windows.primarySize().height
+          : (box.right - box.left) / (box.bottom - box.top);
+      expect(video.videoWidth / video.videoHeight, closeTo(wanted, 0.03));
+
+      await wait(tester, () => channel?.state == RTCDataChannelState.RTCDataChannelOpen, 'channel');
+      await channel!.send(RTCDataChannelMessage('hello'));
+      await wait(tester, () => messages.contains('hello'), 'input channel');
+
+      final other = mode == M19RemoteMode.full ? M19RemoteMode.software : M19RemoteMode.full;
+      await sharer.setMode(other);
+      final before = video.videoWidth;
+      await wait(tester, () => video.videoWidth != before, 'picture of the other mode');
+      await sharer.close();
+      await office.close();
+      await video.dispose();
+    });
+  }
+}

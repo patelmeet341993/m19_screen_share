@@ -1,0 +1,24 @@
+name: m19_screen_share_example
+description: A small test software for M19 remote support.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  m19_screen_share:
+    path: ../
+
+dev_dependencies:
+  flutter_lints: ^5.0.0
+  flutter_webrtc: any # only for the test on Windows
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
