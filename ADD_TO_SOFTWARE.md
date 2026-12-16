@@ -30,7 +30,7 @@ In `pubspec.yaml`, under `dependencies:`:
   m19_screen_share:
     git:
       url: https://github.com/patelmeet341993/m19_screen_share.git
-      ref: remote-support-2026-12-16 # until version 1.0.0 is released
+      ref: v1.0.0 # a fixed version, so an update never surprises you
 ```
 
 Then run `flutter pub get`. It needs Flutter 3.27 or newer. If packages do not
@@ -121,6 +121,19 @@ ones.
 - [ ] Admin panel, machine page: the laptop shows **Online**
 - [ ] **Connect** shows this software, mouse and keyboard work, the red bar is
       visible, and **Stop** ends the connection
+
+## Test first in dev, then give it to clients
+
+1. Build with `M19Environment.dev`, register the laptop in the **dev** admin
+   panel, and try Connect there.
+2. For clients, build with `M19Environment.prod`. The laptop must be registered
+   in the **prod** admin panel. If this software already has a dev and a prod
+   build, connect the value to that.
+
+## Update the package later
+
+Change `ref:` in `pubspec.yaml` to the new version and run `flutter pub get`.
+Versions: https://github.com/patelmeet341993/m19_screen_share/tags
 
 ## If the laptop stays offline
 
