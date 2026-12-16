@@ -117,7 +117,7 @@ void main() {
     for (final mode in M19RemoteMode.values) {
       test('minimize is sent as one whole click, so nothing can freeze: ${mode.name}', () {
         input.mode = mode;
-        windows.onTitleButton = true;
+        windows.part = 8;
         say({'t': 'button', 'b': 0, 'down': true, 'x': 0, 'y': 0});
         expect(windows.take(), isEmpty, reason: 'a "down" alone would freeze the software');
         say({'t': 'button', 'b': 0, 'down': false, 'x': 0, 'y': 0});
@@ -127,15 +127,15 @@ void main() {
     }
 
     test('released somewhere else: no click', () {
-      windows.onTitleButton = true;
+      windows.part = 8;
       say({'t': 'button', 'b': 0, 'down': true, 'x': 0, 'y': 0});
-      windows.onTitleButton = false;
+      windows.part = 1;
       say({'t': 'button', 'b': 0, 'down': false, 'x': 0.5, 'y': 0.5});
       expect(windows.take(), isEmpty);
     });
 
     test('the office leaves in between: no click later', () {
-      windows.onTitleButton = true;
+      windows.part = 8;
       say({'t': 'button', 'b': 0, 'down': true, 'x': 0, 'y': 0});
       input.release();
       say({'t': 'button', 'b': 0, 'down': false, 'x': 0, 'y': 0});
@@ -143,14 +143,14 @@ void main() {
     });
 
     test('the window can still be moved by its title', () {
-      windows.onTitle = true;
+      windows.part = 2;
       say({'t': 'button', 'b': 0, 'down': true, 'x': 0, 'y': 0});
       expect(windows.take(), ['move 100,50', 'down']);
       expect(windows.held, isNotEmpty);
     });
 
     test('right click on the title comes as one click', () {
-      windows.onTitle = true;
+      windows.part = 2;
       say({'t': 'button', 'b': 1, 'down': true, 'x': 0, 'y': 0});
       say({'t': 'button', 'b': 1, 'down': false, 'x': 0, 'y': 0});
       expect(windows.take(), ['move 100,50', 'right down', 'right up']);

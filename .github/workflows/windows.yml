@@ -81,7 +81,13 @@ jobs:
         env:
           PICTURES: ${{ runner.temp }}
         timeout-minutes: 12
-        run: flutter test integration_test -d windows
+        run: flutter test integration_test -d windows --reporter expanded
+      - name: Crashes of the test software, if any
+        if: always()
+        run: |
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error','Windows Error Reporting','Application Hang'} -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'm19_screen_share' } | Select-Object -First 4 | ForEach-Object { $_.TimeCreated; $_.Message }
+          exit 0
       - name: Keep what the office would see
         if: always()
         uses: actions/upload-artifact@v4

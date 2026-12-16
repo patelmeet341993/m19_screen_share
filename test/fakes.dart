@@ -18,9 +18,8 @@ class FakeWindows implements Win32 {
   /// Windows refuses to bring the software to the front.
   bool stuck = false;
 
-  /// The mouse is over minimize, maximize or close.
-  bool onTitleButton = false;
-  bool onTitle = false;
+  /// What [ownPartAt] says: 1 is the inside of the window.
+  int part = 1;
   List<int> held = [];
 
   int shown = 0;
@@ -45,7 +44,7 @@ class FakeWindows implements Win32 {
   @override
   bool ownAt(int x, int y) => !covered && frame != null;
   @override
-  bool ownTitleAt(int x, int y, {required bool anywhere}) => onTitleButton || anywhere && onTitle;
+  int ownPartAt(int x, int y) => part;
   @override
   void holding(List<int> up) => held = up;
   @override

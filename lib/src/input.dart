@@ -76,7 +76,7 @@ class RemoteInput {
           if (title?.button == button) {
             _onTitle = null;
             // Released somewhere else: not a click, as in Windows itself.
-            if (at == null || !_windows.ownTitleAt(at.x, at.y, anywhere: button != 0)) return null;
+            if (at == null || !_stops(at, button)) return null;
             final place = (x: title!.x, y: title.y);
             _windows.send([_moveTo(place), mouseInput(_down[button]), mouseInput(_up[button])]);
             return null;
@@ -92,7 +92,7 @@ class RemoteInput {
         // the "up" of the office could not be handled any more. Both are sent
         // together when it comes. Moving the window by its title still works:
         // Windows does not stop the software for that.
-        if (_windows.ownTitleAt(at!.x, at.y, anywhere: button != 0)) {
+        if (_stops(at!, button)) {
           _onTitle = (button: button, x: at.x, y: at.y);
           return null;
         }
@@ -159,6 +159,14 @@ class RemoteInput {
       x: box.left + (x * (box.right - box.left - 1)).round(),
       y: box.top + (y * (box.bottom - box.top - 1)).round(),
     );
+  }
+
+  /// Windows stops this software while [button] is down here: on the buttons of
+  /// the title bar (menu, minimize, maximize, close, help), and with the right
+  /// button on the whole title bar.
+  bool _stops(({int x, int y}) at, int button) {
+    final part = _windows.ownPartAt(at.x, at.y);
+    return const {3, 8, 9, 20, 21}.contains(part) || button != 0 && part == 2;
   }
 
   bool _free(({int x, int y})? at, bool software) => at != null && (!software || _windows.ownAt(at.x, at.y));

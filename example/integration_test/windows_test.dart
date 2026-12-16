@@ -112,15 +112,22 @@ void main() {
 
   // ---------- The title bar ----------
 
-  /// The point on minimize, in pixels of the screen.
+  /// The middle of minimize, in pixels of the screen. Windows itself says
+  /// where it is: a guess could press close, and the test would end.
   ({int x, int y}) minimize() {
     final frame = windows.ownFrame()!;
-    for (var x = frame.right - 1; x > frame.left; x -= 4) {
-      // The three buttons are side by side: the last one from the right.
-      final at = windows.ownTitleAt(x, frame.top + 12, anywhere: false);
-      if (at && !windows.ownTitleAt(x - 40, frame.top + 12, anywhere: false)) return (x: x - 12, y: frame.top + 12);
-    }
-    fail('No title bar buttons found');
+    final y = frame.top + 12;
+    final parts = {for (var x = frame.left; x < frame.right; x += 2) x: windows.ownPartAt(x, y)};
+    final found = [
+      for (final e in parts.entries)
+        if (e.value == 8) e.key
+    ];
+    debugPrint('title bar: ${[
+      for (final p in {...parts.values}) '$p x ${parts.values.where((v) => v == p).length * 2} px'
+    ]}, '
+        'minimize ${found.firstOrNull} to ${found.lastOrNull}, window ${frame.left} to ${frame.right}');
+    if (found.isEmpty) fail('No minimize button found');
+    return (x: found[found.length ~/ 2], y: y);
   }
 
   Map<String, Object?> part(M19RemoteMode mode, ({int x, int y}) p) {
@@ -174,6 +181,9 @@ void main() {
       ..send([mouseInput(0x0004)])
       ..holding(const []);
     debugPrint('stopped for ${stop.inMilliseconds} ms');
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    debugPrint('still running, minimized ${windows.ownFrame() == null}');
+    await back(tester);
     expect(stop.inMilliseconds, inInclusiveRange(700, 4000));
   });
 

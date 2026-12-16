@@ -29,10 +29,10 @@ abstract class Win32 {
   /// The window at this point belongs to this software.
   bool ownAt(int x, int y);
 
-  /// This point is on the title bar of a window of this software, where
-  /// Windows stops the software until the mouse button comes up: the buttons
-  /// minimize, maximize and close, and with [anywhere] the whole title bar.
-  bool ownTitleAt(int x, int y, {required bool anywhere});
+  /// The part of the window of this software at this point, as Windows names
+  /// it: 2 title bar, 8 minimize, 9 maximize, 20 close and so on. 0 when the
+  /// window belongs to another program.
+  int ownPartAt(int x, int y);
 
   /// The mouse buttons that are down now, as the flags that bring them up.
   /// If this software stops answering meanwhile, they come up by themselves.
@@ -203,19 +203,17 @@ class _RealWin32 implements Win32 {
       });
 
   @override
-  bool ownTitleAt(int x, int y, {required bool anywhere}) => using((a) {
+  int ownPartAt(int x, int y) => using((a) {
         final p = a<_Point>();
         p.ref
           ..x = x
           ..y = y;
         final window = _ancestor(_fromPoint(p.ref), 2);
-        if (!_own(window)) return false;
-        // WM_NCHITTEST: which part of the window is here?
+        if (!_own(window)) return 0;
         final part = a<IntPtr>();
         final at = (y & 0xFFFF) << 16 | (x & 0xFFFF);
-        if (_ask(window, 0x84, 0, at, 2, 200, part) == 0) return false;
-        const buttons = {3, 8, 9, 20, 21}; // menu, minimize, maximize, close, help
-        return buttons.contains(part.value) || anywhere && part.value == 2;
+        // WM_NCHITTEST
+        return _ask(window, 0x84, 0, at, 2, 200, part) == 0 ? 0 : part.value;
       });
 
   final ReleaseGuard _guard = ReleaseGuard();
