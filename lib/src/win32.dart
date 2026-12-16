@@ -30,8 +30,8 @@ abstract class Win32 {
   bool ownAt(int x, int y);
 
   /// The part of the window of this software at this point, as Windows names
-  /// it: 2 title bar, 8 minimize, 9 maximize, 20 close and so on. 0 when the
-  /// window belongs to another program.
+  /// it: 2 title bar, 3 its menu, and 8 for minimize, maximize and close
+  /// together. 0 when the window belongs to another program.
   int ownPartAt(int x, int y);
 
   /// The mouse buttons that are down now, as the flags that bring them up.
@@ -213,7 +213,22 @@ class _RealWin32 implements Win32 {
         final part = a<IntPtr>();
         final at = (y & 0xFFFF) << 16 | (x & 0xFFFF);
         // WM_NCHITTEST
-        return _ask(window, 0x84, 0, at, 2, 200, part) == 0 ? 0 : part.value;
+        if (_ask(window, 0x84, 0, at, 2, 200, part) == 0) return 0;
+        const buttons = {8, 9, 20, 21};
+        if (part.value != 2 && !buttons.contains(part.value)) return part.value;
+        // For the buttons that answer is made for old Windows, where they were
+        // smaller: most of minimize counts as title bar there. This is where
+        // they really are, from the left top corner of the window.
+        // DWMWA_CAPTION_BUTTON_BOUNDS
+        final bounds = a<_Rect>(), frame = a<_Rect>();
+        if (_frameOf(window, 5, bounds, sizeOf<_Rect>()) == 0 &&
+            bounds.ref.right > bounds.ref.left &&
+            _getRect(window, frame) != 0) {
+          final dx = x - frame.ref.left, dy = y - frame.ref.top;
+          final b = bounds.ref;
+          return dx >= b.left && dx < b.right && dy >= b.top && dy < b.bottom ? 8 : 2;
+        }
+        return buttons.contains(part.value) ? 8 : 2;
       });
 
   final ReleaseGuard _guard = ReleaseGuard();

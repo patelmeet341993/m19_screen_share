@@ -112,22 +112,19 @@ void main() {
 
   // ---------- The title bar ----------
 
-  /// The middle of minimize, in pixels of the screen. Windows itself says
-  /// where it is: a guess could press close, and the test would end.
-  ({int x, int y}) minimize() {
+  /// Minimize is the first of the three title bar buttons, in pixels of the
+  /// screen. Its left and right end must both work.
+  ({int x, int y}) minimize({bool rightEnd = false}) {
     final frame = windows.ownFrame()!;
     final y = frame.top + 12;
-    final parts = {for (var x = frame.left; x < frame.right; x += 2) x: windows.ownPartAt(x, y)};
     final found = [
-      for (final e in parts.entries)
-        if (e.value == 8) e.key
+      for (var x = frame.left; x < frame.right; x++)
+        if (windows.ownPartAt(x, y) == 8) x
     ];
-    debugPrint('title bar: ${[
-      for (final p in {...parts.values}) '$p x ${parts.values.where((v) => v == p).length * 2} px'
-    ]}, '
-        'minimize ${found.firstOrNull} to ${found.lastOrNull}, window ${frame.left} to ${frame.right}');
-    if (found.isEmpty) fail('No minimize button found');
-    return (x: found[found.length ~/ 2], y: y);
+    if (found.isEmpty) fail('No title bar buttons found');
+    final one = found.length / 3;
+    debugPrint('buttons ${found.first} to ${found.last}, window ${frame.left} to ${frame.right}');
+    return (x: found.first + (rightEnd ? one - 5 : 5).round(), y: y);
   }
 
   Map<String, Object?> part(M19RemoteMode mode, ({int x, int y}) p) {
@@ -182,17 +179,22 @@ void main() {
       ..holding(const []);
     debugPrint('stopped for ${stop.inMilliseconds} ms');
     await Future<void>.delayed(const Duration(milliseconds: 1500));
-    debugPrint('still running, minimized ${windows.ownFrame() == null}');
+    expect(windows.ownFrame(), isNull, reason: 'the late click still counts');
     await back(tester);
     expect(stop.inMilliseconds, inInclusiveRange(700, 4000));
   });
 
-  for (final mode in M19RemoteMode.values) {
-    testWidgets('minimize works and nothing stops: ${mode.name}', (tester) async {
+  for (final (mode, rightEnd) in [
+    (M19RemoteMode.software, false),
+    (M19RemoteMode.software, true),
+    (M19RemoteMode.full, false),
+    (M19RemoteMode.full, true),
+  ]) {
+    testWidgets('minimize works and nothing stops: ${mode.name}, ${rightEnd ? 'right' : 'left'} end', (tester) async {
       await software(tester);
       await back(tester);
       final input = RemoteInput(windows)..mode = mode;
-      final at = part(mode, minimize());
+      final at = part(mode, minimize(rightEnd: rightEnd));
       final stop = await longestStop(tester, () async {
         input.handle(jsonEncode({'t': 'button', 'b': 0, 'down': true, ...at}));
         await Future<void>.delayed(const Duration(milliseconds: 150));
@@ -201,7 +203,7 @@ void main() {
       });
       debugPrint('${mode.name}: stopped for ${stop.inMilliseconds} ms, minimized ${windows.ownFrame() == null}');
       expect(windows.ownFrame(), isNull, reason: 'minimized');
-      expect(stop.inMilliseconds, lessThan(600));
+      expect(stop.inMilliseconds, lessThan(400), reason: 'the guard needs a second, so it was not the guard');
       await back(tester);
     });
   }

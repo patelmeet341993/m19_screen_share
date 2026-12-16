@@ -161,12 +161,11 @@ class RemoteInput {
     );
   }
 
-  /// Windows stops this software while [button] is down here: on the buttons of
-  /// the title bar (menu, minimize, maximize, close, help), and with the right
-  /// button on the whole title bar.
+  /// Windows stops this software while [button] is down here: on the menu and
+  /// the buttons of the title bar, and with the right button on all of it.
   bool _stops(({int x, int y}) at, int button) {
     final part = _windows.ownPartAt(at.x, at.y);
-    return const {3, 8, 9, 20, 21}.contains(part) || button != 0 && part == 2;
+    return part == 3 || part == 8 || button != 0 && part == 2;
   }
 
   bool _free(({int x, int y})? at, bool software) => at != null && (!software || _windows.ownAt(at.x, at.y));
