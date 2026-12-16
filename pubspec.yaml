@@ -1,6 +1,6 @@
 name: m19_screen_share
 description: Remote support for M19 machine software on Windows. The office connects from the admin panel; this package shares the screen and takes mouse and keyboard.
-version: 1.0.0
+version: 1.0.1
 publish_to: none
 repository: https://github.com/patelmeet341993/m19_screen_share
 

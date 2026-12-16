@@ -20,7 +20,7 @@ dependencies:
   m19_screen_share:
     git:
       url: https://github.com/patelmeet341993/m19_screen_share.git
-      ref: v1.0.0 # a fixed version, so an update never surprises you
+      ref: v1.0.1 # a fixed version, so an update never surprises you
 ```
 
 Needs Flutter 3.27 or newer, and Windows 10 or 11 (64 bit). The first Windows

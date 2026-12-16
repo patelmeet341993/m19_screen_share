@@ -30,7 +30,7 @@ In `pubspec.yaml`, under `dependencies:`:
   m19_screen_share:
     git:
       url: https://github.com/patelmeet341993/m19_screen_share.git
-      ref: v1.0.0 # a fixed version, so an update never surprises you
+      ref: v1.0.1 # a fixed version, so an update never surprises you
 ```
 
 Then run `flutter pub get`. It needs Flutter 3.27 or newer. If packages do not
