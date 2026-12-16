@@ -31,4 +31,14 @@ jobs:
         run: flutter build windows --release
       - name: Real window, mouse, keyboard and picture
         working-directory: example
+        env:
+          PICTURES: ${{ runner.temp }}
         run: flutter test integration_test -d windows
+      - name: Keep what the office would see
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/*.png
+          if-no-files-found: ignore
+          retention-days: 7

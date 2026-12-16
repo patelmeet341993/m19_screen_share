@@ -7,7 +7,9 @@ screen and takes mouse and keyboard.
 - **Software only:** the office sees and controls only your software.
 - **Whole laptop:** the office sees and controls everything.
 
-Your software needs three small changes. Nothing else changes in it.
+Your software needs three small changes. Nothing else changes in it. To let
+Claude or a developer do it, copy [ADD_TO_SOFTWARE.md](ADD_TO_SOFTWARE.md) into
+that project.
 
 ## 1. Add the package
 
@@ -18,10 +20,11 @@ dependencies:
   m19_screen_share:
     git:
       url: https://github.com/patelmeet341993/m19_screen_share.git
-      ref: v1.0.0 # a fixed version, so an update never surprises you
+      ref: remote-support-2026-12-16 # until version 1.0.0 is released
 ```
 
-Needs Flutter 3.27 or newer, and Windows 10 or 11 (64 bit).
+Needs Flutter 3.27 or newer, and Windows 10 or 11 (64 bit). The first Windows
+build downloads the video library (libwebrtc), so it needs internet once.
 
 ## 2. Start it
 

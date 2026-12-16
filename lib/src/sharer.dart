@@ -156,11 +156,13 @@ class WebRtcSharer extends Sharer {
     _timer?.cancel();
     final pc = _pc;
     final stream = _stream;
+    final channel = _channel;
     _pc = null;
     _stream = null;
     _sender = null;
     _channel = null;
     await _drop(stream);
+    await channel?.close();
     await pc?.close();
     await pc?.dispose();
   }

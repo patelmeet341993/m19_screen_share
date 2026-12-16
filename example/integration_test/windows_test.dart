@@ -5,6 +5,7 @@
 //
 // It moves the real mouse and types on the real keyboard.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,7 +17,8 @@ import 'package:m19_screen_share/src/sharer.dart';
 import 'package:m19_screen_share/src/win32.dart';
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // Without this, the test blocks the real mouse.
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized().shouldPropagateDevicePointerEvents = true;
   final windows = Win32.create();
 
   final name = TextEditingController();
@@ -70,8 +72,12 @@ void main() {
     expect(windows.ownWindow(), isNot(0));
     expect(frame.right - frame.left, greaterThan(200));
     expect(windows.primarySize().width, greaterThan(600));
-    final windowIds = [for (final s in await desktopCapturer.getSources(types: [SourceType.Window])) s.id];
-    final screenIds = [for (final s in await desktopCapturer.getSources(types: [SourceType.Screen])) s.id];
+    final windowIds = [
+      for (final s in await desktopCapturer.getSources(types: [SourceType.Window])) s.id
+    ];
+    final screenIds = [
+      for (final s in await desktopCapturer.getSources(types: [SourceType.Screen])) s.id
+    ];
     debugPrint('windows $windowIds, screens $screenIds');
     expect(windowIds, contains('${windows.ownWindow()}'));
     expect(screenIds, contains('${windows.primaryScreen()}'));
@@ -133,6 +139,29 @@ void main() {
           ? windows.primarySize().width / windows.primarySize().height
           : (box.right - box.left) / (box.bottom - box.top);
       expect(video.videoWidth / video.videoHeight, closeTo(wanted, 0.03));
+
+      // Text is readable only at the full size.
+      final full = box == null ? windows.primarySize().width : box.right - box.left;
+      final clock = Stopwatch()..start();
+      var last = 0;
+      while (video.videoWidth < full * 0.95 && clock.elapsed < const Duration(seconds: 25)) {
+        if (video.videoWidth != last) debugPrint('${clock.elapsedMilliseconds} ms: ${last = video.videoWidth} px wide');
+        await tester.pump(const Duration(milliseconds: 100));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      debugPrint('${clock.elapsedMilliseconds} ms: ${video.videoWidth} of $full px wide');
+      if (mode == M19RemoteMode.full) {
+        windows.label('M19 Lab is connected: Asha. To stop, use the M19 software.');
+        await tester.pump(const Duration(seconds: 2));
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+      final folder = Platform.environment['PICTURES'];
+      if (folder != null) {
+        final picture = await video.srcObject!.getVideoTracks().first.captureFrame();
+        File('$folder/${mode.name}.png').writeAsBytesSync(picture.asUint8List());
+      }
+      windows.label(null);
+      expect(video.videoWidth, greaterThan(full * 0.95), reason: 'full size');
 
       await wait(tester, () => channel?.state == RTCDataChannelState.RTCDataChannelOpen, 'channel');
       await channel!.send(RTCDataChannelMessage('hello'));
