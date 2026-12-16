@@ -6,8 +6,10 @@
 // It moves the real mouse and types on the real keyboard.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:integration_test/integration_test.dart';
@@ -183,12 +185,26 @@ void main() {
       final pictures = await decoded() - first;
       debugPrint('${mode.name}: $pictures new pictures in 4 seconds');
 
-      final folder = Platform.environment['PICTURES'];
-      if (folder != null && pictures > 5) {
-        final waiting = video.srcObject!.getVideoTracks().first.captureFrame();
-        await scrollFor(const Duration(seconds: 2));
-        File('$folder/${mode.name}.png').writeAsBytesSync((await waiting).asUint8List());
+      // A photo of what the office gets, drawn here as the admin panel does.
+      final photo = GlobalKey();
+      await tester.pumpWidget(MaterialApp(
+        home: Center(
+          child: RepaintBoundary(
+            key: photo,
+            child: AspectRatio(aspectRatio: video.videoWidth / video.videoHeight, child: RTCVideoView(video)),
+          ),
+        ),
+      ));
+      // The picture of the software before this page was opened is what counts.
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
       }
+      final boundary = photo.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: video.videoWidth / boundary.size.width);
+      final png = (await image.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List();
+      final folder = Platform.environment['PICTURES'];
+      if (folder != null) File('$folder/${mode.name}.png').writeAsBytesSync(png);
+      await software(tester);
       expect(pictures, greaterThan(20), reason: 'a live picture');
       windows.label(null);
       expect(video.videoWidth, greaterThan(full * 0.95), reason: 'full size');
