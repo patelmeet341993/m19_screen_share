@@ -46,6 +46,8 @@ class FakeWindows implements Win32 {
   @override
   Box desktop() => (left: 0, top: 0, right: 1920, bottom: 1080);
   @override
+  int scanCode(int code) => code + 1;
+  @override
   void send(List<Uint8List> inputs) => sent.addAll(inputs);
   @override
   void label(String? text) => labelText = text;
@@ -77,7 +79,9 @@ class FakeWindows implements Win32 {
     final flags = b.getUint32(12, Endian.little);
     final up = flags & 2 != 0 ? ' up' : '';
     if (flags & 4 != 0) return 'char ${String.fromCharCode(b.getUint16(10, Endian.little))}$up';
-    return 'key 0x${b.getUint16(8, Endian.little).toRadixString(16)}$up';
+    final code = b.getUint16(8, Endian.little);
+    if (b.getUint16(10, Endian.little) != code + 1) return 'key without hardware code';
+    return 'key 0x${code.toRadixString(16)}$up';
   }
 }
 

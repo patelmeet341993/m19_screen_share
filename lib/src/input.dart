@@ -155,23 +155,24 @@ class RemoteInput {
     return mouseInput(_move | _absolute | _desktop, dx: part(at.x, d.left, d.right), dy: part(at.y, d.top, d.bottom));
   }
 
-  static List<Uint8List> _key(int code, List<int> with_) {
+  List<Uint8List> _key(int code, List<int> with_) {
     final extended = code >= 0x21 && code <= 0x2E || code == _win ? _extended : 0;
+    Uint8List press(int c, [int flags = 0]) => keyInput(code: c, scan: _windows.scanCode(c), flags: flags);
     return [
-      for (final c in with_) keyInput(code: c),
-      keyInput(code: code, flags: extended),
-      keyInput(code: code, flags: extended | _keyUp),
-      for (final c in with_.reversed) keyInput(code: c, flags: _keyUp),
+      for (final c in with_) press(c),
+      press(code, extended),
+      press(code, extended | _keyUp),
+      for (final c in with_.reversed) press(c, _keyUp),
     ];
   }
 
-  static List<Uint8List> _text(String text) => [
+  List<Uint8List> _text(String text) => [
         for (final unit in text.replaceAll('\r\n', '\n').codeUnits)
           if (unit == 0x0A)
             ..._key(keyCodes['enter']!, const [])
           else ...[
-            keyInput(unit: unit, flags: _unicode),
-            keyInput(unit: unit, flags: _unicode | _keyUp),
+            keyInput(scan: unit, flags: _unicode),
+            keyInput(scan: unit, flags: _unicode | _keyUp),
           ],
       ];
 }

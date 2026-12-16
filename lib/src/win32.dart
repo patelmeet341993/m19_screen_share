@@ -33,6 +33,10 @@ abstract class Win32 {
   /// The main screen, in pixels.
   ({int width, int height}) primarySize();
 
+  /// The hardware code of a key. Flutter tells keys apart by it, so without
+  /// it "Ctrl + A" is not understood.
+  int scanCode(int code);
+
   /// Mouse and keyboard, see [mouseInput] and [keyInput].
   void send(List<Uint8List> inputs);
 
@@ -56,11 +60,12 @@ Uint8List mouseInput(int flags, {int dx = 0, int dy = 0, int data = 0}) => (Byte
     .buffer
     .asUint8List();
 
-/// One INPUT with a KEYBDINPUT.
-Uint8List keyInput({int code = 0, int unit = 0, int flags = 0}) => (ByteData(inputSize)
+/// One INPUT with a KEYBDINPUT. [scan] is the hardware code, or the character
+/// for a key press that only carries text.
+Uint8List keyInput({int code = 0, int scan = 0, int flags = 0}) => (ByteData(inputSize)
       ..setUint32(0, 1, Endian.little)
       ..setUint16(8, code, Endian.little)
-      ..setUint16(10, unit, Endian.little)
+      ..setUint16(10, scan, Endian.little)
       ..setUint32(12, flags, Endian.little))
     .buffer
     .asUint8List();
@@ -100,6 +105,7 @@ class _RealWin32 implements Win32 {
   final _setForeground = _user.lookupFunction<Int32 Function(IntPtr), int Function(int)>('SetForegroundWindow');
   final _show = _user.lookupFunction<Int32 Function(IntPtr, Int32), int Function(int, int)>('ShowWindow');
   final _fromPoint = _user.lookupFunction<IntPtr Function(_Point), int Function(_Point)>('WindowFromPoint');
+  final _mapKey = _user.lookupFunction<Uint32 Function(Uint32, Uint32), int Function(int, int)>('MapVirtualKeyW');
   final _metrics = _user.lookupFunction<Int32 Function(Int32), int Function(int)>('GetSystemMetrics');
   final _sendInput =
       _user.lookupFunction<Uint32 Function(Uint32, Pointer<Uint8>, Int32), int Function(int, Pointer<Uint8>, int)>(
@@ -205,6 +211,9 @@ class _RealWin32 implements Win32 {
     final top = _metrics(77);
     return (left: left, top: top, right: left + _metrics(78), bottom: top + _metrics(79));
   }
+
+  @override
+  int scanCode(int code) => _mapKey(code, 0);
 
   @override
   void send(List<Uint8List> inputs) {

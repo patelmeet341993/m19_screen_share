@@ -150,6 +150,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
       debugPrint('${clock.elapsedMilliseconds} ms: ${video.videoWidth} of $full px wide');
+      final seconds = clock.elapsed.inSeconds;
       if (mode == M19RemoteMode.full) {
         windows.label('M19 Lab is connected: Asha. To stop, use the M19 software.');
         await tester.pump(const Duration(seconds: 2));
@@ -157,11 +158,24 @@ void main() {
       }
       final folder = Platform.environment['PICTURES'];
       if (folder != null) {
-        final picture = await video.srcObject!.getVideoTracks().first.captureFrame();
-        File('$folder/${mode.name}.png').writeAsBytesSync(picture.asUint8List());
+        // Windows sends a new picture only when something changes.
+        var moved = 0.0;
+        final mover = Stream<void>.periodic(const Duration(milliseconds: 100)).listen((_) {
+          scroll.jumpTo(moved += 5);
+        });
+        final waiting = video.srcObject!.getVideoTracks().first.captureFrame();
+        var done = false;
+        waiting.whenComplete(() => done = true).ignore();
+        while (!done) {
+          await tester.pump(const Duration(milliseconds: 50));
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        await mover.cancel();
+        File('$folder/${mode.name}.png').writeAsBytesSync((await waiting).asUint8List());
       }
       windows.label(null);
       expect(video.videoWidth, greaterThan(full * 0.95), reason: 'full size');
+      expect(seconds, lessThan(6), reason: 'sharp soon');
 
       await wait(tester, () => channel?.state == RTCDataChannelState.RTCDataChannelOpen, 'channel');
       await channel!.send(RTCDataChannelMessage('hello'));

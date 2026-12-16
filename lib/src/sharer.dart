@@ -25,6 +25,23 @@ abstract class Sharer {
   Future<void> close();
 }
 
+/// The encoder starts at 300 kbit/s, which makes the picture small and blurred
+/// for the first 20 seconds. This lets it start near the top. It still goes
+/// down by itself when the internet of the laptop is slow.
+String sharpFromStart(String sdp) {
+  const start = 'x-google-start-bitrate=3500';
+  final codecs = RegExp(r'^a=rtpmap:(\d+) (?:VP8|VP9|H264|AV1)/', multiLine: true).allMatches(sdp).map((m) => m[1]!);
+  var result = sdp;
+  for (final codec in codecs.toSet()) {
+    final settings = RegExp('^a=fmtp:$codec [^\r\n]*', multiLine: true);
+    result = settings.hasMatch(result)
+        ? result.replaceFirstMapped(settings, (m) => '${m[0]};$start')
+        : result.replaceFirstMapped(
+            RegExp('^a=rtpmap:$codec [^\r\n]*', multiLine: true), (m) => '${m[0]}\r\na=fmtp:$codec $start');
+  }
+  return result;
+}
+
 class WebRtcSharer extends Sharer {
   WebRtcSharer(this._windows);
 
@@ -112,7 +129,7 @@ class WebRtcSharer extends Sharer {
     final pc = _pc;
     if (pc == null) return;
     if (data['description'] case {'sdp': final String sdp, 'type': 'answer'}) {
-      await pc.setRemoteDescription(RTCSessionDescription(sdp, 'answer'));
+      await pc.setRemoteDescription(RTCSessionDescription(sharpFromStart(sdp), 'answer'));
       _answered = true;
       for (final c in _early) {
         await pc.addCandidate(c);
