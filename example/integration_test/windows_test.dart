@@ -124,7 +124,8 @@ void main() {
     if (found.isEmpty) fail('No title bar buttons found');
     final one = found.length / 3;
     debugPrint('buttons ${found.first} to ${found.last}, window ${frame.left} to ${frame.right}');
-    return (x: found.first + (rightEnd ? one - 5 : 5).round(), y: y);
+    // Windows counts some pixels left of minimize to the buttons.
+    return (x: found.first + (rightEnd ? one - 5 : 14).round(), y: y);
   }
 
   Map<String, Object?> part(M19RemoteMode mode, ({int x, int y}) p) {
