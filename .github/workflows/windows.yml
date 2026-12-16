@@ -3,9 +3,25 @@ name: Windows
 # Builds the package on real Windows and tries it there: finds the window,
 # shares window and screen, moves the mouse and types. Everything stays on
 # the test computer of GitHub; no server is used.
+#
+# "Run workflow" with demo_minutes starts the example software there instead,
+# connected to the dev server, as a Windows PC to try Connect with. Its
+# machine and device must be registered in dev. Use only test values: the
+# logs of this repository are public.
 
 on:
   workflow_dispatch:
+    inputs:
+      demo_minutes:
+        description: Keep the example online for this many minutes (0 = run the tests)
+        type: number
+        default: 0
+      serial:
+        description: Serial number of a TEST machine in dev
+        default: ""
+      device_id:
+        description: Device ID registered for it
+        default: ""
   push:
   pull_request:
 
@@ -13,7 +29,38 @@ permissions:
   contents: read
 
 jobs:
+  demo:
+    if: github.event_name == 'workflow_dispatch' && inputs.demo_minutes > 0
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.5
+          channel: stable
+          cache: true
+      - name: Build the example for dev
+        working-directory: example
+        env:
+          SERIAL: ${{ inputs.serial }}
+          DEVICE_ID: ${{ inputs.device_id }}
+        run: flutter build windows --release --dart-define=SERIAL=$env:SERIAL --dart-define=DEVICE_ID=$env:DEVICE_ID
+      - name: Online
+        working-directory: example
+        env:
+          MINUTES: ${{ inputs.demo_minutes }}
+        run: |
+          $app = Start-Process build\windows\x64\runner\Release\m19_screen_share_example.exe -PassThru
+          $end = (Get-Date).AddMinutes([double]$env:MINUTES)
+          while ((Get-Date) -lt $end) {
+            Start-Sleep 15
+            if ($app.HasExited) { Write-Error "The example closed, code $($app.ExitCode)"; exit 1 }
+          }
+          Stop-Process $app
+
   test:
+    if: github.event_name != 'workflow_dispatch' || inputs.demo_minutes == 0
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
