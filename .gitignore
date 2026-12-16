@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# A package: the software that uses it has its own lock file.
+/pubspec.lock
